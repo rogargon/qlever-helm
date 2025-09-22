@@ -1,0 +1,80 @@
+image:
+  repository: adfreiburg/qlever
+  tag: latest
+  pullPolicy: IfNotPresent
+
+config:
+  qleverfile: |
+    # Example Qleverfile. You can also read it from a file during script deployment using:
+    # helm upgrade --install qlever ./qlever-chart \
+    #  --namespace qlever --create-namespace \
+    #  --set-file config.qleverfile=MyQleverfile
+    
+    [data]
+    NAME = example
+    BASE_URL = https://data.org/
+    DESCRIPTION = Repository containing CEP data in RDF format.
+    GET_DATA_CMD = wget -nc -O example.ttl https://data.org/example.ttl && \
+                   wget -nc -O example.ttl.gz https://data.org/example.ttl.gz
+
+    [index]
+    INPUT_FILES = *.ttl *.ttl.gz
+    MULTI_INPUT_JSON = [
+                          { "cmd": "zcat {}", "for-each": "*.gz" },
+                          { "cmd": "cat {}", "for-each": "*.ttl" }
+                       ]
+    SETTINGS_JSON = { "ascii-prefixes-only": false, "num-triples-per-batch": 100000 }
+    TEXT_INDEX = from_literals
+
+    [server]
+    # Use the same port for the Service
+    PORT = 7001
+    ACCESS_TOKEN = ${data:NAME}_type_your_token_here
+    MEMORY_FOR_QUERIES = 2G
+    CACHE_MAX_SIZE = 1G
+    TIMEOUT = 30s
+
+    [runtime]
+    # Always use "native" to properly run Qlever in a Kubernetes pod.
+    SYSTEM = native
+
+resources:
+  requests:
+    cpu: "1"
+    memory: "2Gi"
+  limits:
+    cpu: "2"
+    memory: "8Gi"
+
+initJobResources:
+  requests:
+    cpu: "2"
+    memory: "8Gi"
+  limits:
+    cpu: "4"
+    memory: "16Gi"
+
+persistence:
+  enabled: true
+  storageClassName: "longhorn"
+  accessModes: [ "ReadWriteOnce" ]
+  size: 10Gi
+
+service:
+  type: ClusterIP
+  port: 7001
+
+ingress:
+  enabled: true
+  className: traefik
+  annotations:
+    cert-manager.io/cluster-issuer: http01-issuer
+  hosts:
+    - host: qlever.demo.org
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: qlever-tls
+      hosts:
+        - qlever.demo.org

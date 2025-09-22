@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qlever
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: qlever
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: qlever
+  template:
+    metadata:
+      labels:
+        app: qlever
+    spec:
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      initContainers:
+        - name: qlever-indexer
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["/bin/bash","-c"]
+          args:
+            - |
+              set -e
+              echo "=== Switching to the volume mounted at /data ==="
+              cd /data
+              echo "=== Removing existing data and indexes in /data ==="
+              rm -rf /data/*
+              echo "=== Fetching data with qlever get-data ==="
+              qlever --qleverfile /qlever-config/Qleverfile get-data
+              echo "=== Indexing data with qlever index ==="
+              qlever --qleverfile /qlever-config/Qleverfile index
+              echo "=== Index complete. ==="
+          volumeMounts:
+            - name: qlever-data
+              mountPath: /data
+            - name: qlever-config
+              mountPath: /qlever-config
+          resources:
+{{ toYaml .Values.initJobResources | indent 12 }}
+      containers:
+        - name: qlever
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["/bin/bash","-c"]
+          args:
+            - |
+              set -e
+              cd /data
+              echo "=== Starting QLever server ==="
+              qlever --qleverfile /qlever-config/Qleverfile start --run-in-foreground --persist-updates
+          ports:
+            - containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          volumeMounts:
+            - name: qlever-data
+              mountPath: /data
+            - name: qlever-config
+              mountPath: /qlever-config
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+      volumes:
+        - name: qlever-data
+          persistentVolumeClaim:
+            claimName: qlever-data
+        - name: qlever-config
+          configMap:
+            name: qleverfile

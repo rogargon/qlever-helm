@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qleverfile
+  namespace: {{ .Release.Namespace }}
+data:
+  Qleverfile: |-
+{{ .Values.config.qleverfile | indent 4 }}

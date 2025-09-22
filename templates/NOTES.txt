@@ -1,0 +1,32 @@
+QLever has been successfully deployed 🚀
+
+Access Information:
+-------------------
+{{- if .Values.ingress.enabled }}
+- Ingress:      http{{- if .Values.ingress.tls }}s{{- end }}://{{ (index .Values.ingress.hosts 0).host }}
+{{- else }}
+- Service:      http://{{ .Release.Name }}-service.{{ .Release.Namespace }}:{{ .Values.service.port }}
+{{- end }}
+
+Index Initialization:
+---------------------
+- The QLever index is built inside an initContainer before the server starts.
+- The initContainer runs ONLY when a new Pod is created (first install, restart, or scale-up).
+- If the Pod is not restarted, existing indexes are reused even if the ConfigMap changes.
+- If the Pod restarts (for example after a Helm upgrade that changes the Deployment),
+  the initContainer will run again and the data download + indexing process is repeated.
+
+⚠️ Important Notes:
+- Large datasets may take significant time to download and index.
+- If you want to force a rebuild of the index, delete the Pod (or scale replicas down to 0 and back up).
+- If you only update the Qleverfile ConfigMap, the index will NOT be rebuilt until a Pod restart occurs.
+
+Next Steps:
+-----------
+- Check Pod status:  kubectl get pods -n {{ .Release.Namespace }}
+- Follow logs:       kubectl logs -n qlever -l app=qlever -f --all-containers=true
+{{- if .Values.ingress.enabled }}
+- Query QLever:      curl http{{- if .Values.ingress.tls }}s{{- end }}://{{ (index .Values.ingress.hosts 0).host }} -H "Accept: text/tab-separated-values" --data-urlencode "query=SELECT ?type (COUNT(?s) AS ?count) WHERE { ?s a ?type } GROUP BY ?type ORDER BY DESC(?count)"
+{{- else }}
+- Query QLever:      curl http://{{ .Release.Name }}-service.{{ .Release.Namespace }}:{{ .Values.service.port }} -H "Accept: text/tab-separated-values" --data-urlencode "query=SELECT ?type (COUNT(?s) AS ?count) WHERE { ?s a ?type } GROUP BY ?type ORDER BY DESC(?count)"
+{{- end }}
